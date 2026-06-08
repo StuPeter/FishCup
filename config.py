@@ -9,12 +9,12 @@ DEFAULT_HEIGHT = 272  # 保持 1024:996 的近 1:1 比例
 
 # 默认按钮坐标 (基于 280x272 尺寸)
 DEFAULT_BUTTONS = {
-    "Power": {"x": 140, "y": 50, "size": 30, "label": "🔴"},
-    "PrevWall": {"x": 90, "y": 110, "size": 25, "label": "◀"},
-    "NextWall": {"x": 190, "y": 110, "size": 25, "label": "▶"},
-    "VolUp": {"x": 95, "y": 170, "size": 28, "label": "➕"},
-    "VolDown": {"x": 185, "y": 170, "size": 28, "label": "➖"},
-    "Mute": {"x": 140, "y": 220, "size": 25, "label": "🔇"}
+    "Power": {"x": 140, "y": 50, "size": 20, "label": "🔴"},
+    "PrevWall": {"x": 90, "y": 110, "size": 16, "label": "◀"},
+    "NextWall": {"x": 190, "y": 110, "size": 16, "label": "▶"},
+    "VolUp": {"x": 95, "y": 170, "size": 18, "label": "➕"},
+    "VolDown": {"x": 185, "y": 170, "size": 18, "label": "➖"},
+    "Mute": {"x": 140, "y": 220, "size": 16, "label": "🔇"}
 }
 
 def load_config():

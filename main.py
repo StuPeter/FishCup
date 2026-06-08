@@ -22,7 +22,7 @@ class DragButton(QtWidgets.QPushButton):
         self.size_val = info.get("size", 25)
         self.is_debug_mode = False
         
-        # 初始位置
+        # 传入的已经是换算过当前分辨率的渲染物理坐标
         self.x_coord = info.get("x", 100)
         self.y_coord = info.get("y", 100)
         
@@ -179,10 +179,28 @@ class FishTVRemote(QtWidgets.QWidget):
             self.raw_image.fill(QtGui.QColor(0, 0, 0, 200))
             self.bg_pixmap = QtGui.QPixmap.fromImage(self.raw_image)
             
-        # 渲染按钮
+        # 渲染按钮 (基于 280 基准尺寸进行无损绝对渲染位置换算)
+        scale_ratio = self.widget_width / 280.0
         self.buttons = {}
         for btn_name, btn_info in self.buttons_info.items():
-            btn = DragButton(btn_name, btn_info, self)
+            btn_size = int(btn_info["size"] * scale_ratio)
+            
+            # 边界容错限位：强制将按钮物理坐标限制在当前窗口可见区域之内，留出 10px 安全边界 (拯救出界失联按钮)
+            px = int(btn_info["x"] * scale_ratio)
+            py = int(btn_info["y"] * scale_ratio)
+            
+            x_min = btn_size // 2 + 10
+            x_max = self.widget_width - btn_size // 2 - 10
+            y_min = btn_size // 2 + 10
+            y_max = self.widget_height - btn_size // 2 - 10
+            
+            render_info = {
+                "x": max(x_min, min(x_max, px)),
+                "y": max(y_min, min(y_max, py)),
+                "size": btn_size,
+                "label": btn_info["label"]
+            }
+            btn = DragButton(btn_name, render_info, self)
             btn.clicked_signal.connect(self.on_button_clicked)
             btn.position_changed.connect(self.on_button_moved)
             self.buttons[btn_name] = btn
@@ -245,7 +263,7 @@ class FishTVRemote(QtWidgets.QWidget):
         painter.drawPixmap(self.rect(), self.bg_pixmap)
 
     def wheelEvent(self, event):
-        """鼠标滚轮实现无级缩放遥控器大小"""
+        """鼠标滚轮实现无级缩放遥控器大小 (基于 280 基准尺寸无损等比映射)"""
         angle = event.angleDelta().y()
         factor = 1.05 if angle > 0 else 0.95
         
@@ -254,11 +272,13 @@ class FishTVRemote(QtWidgets.QWidget):
         new_w = int(old_w * factor)
         new_h = int(old_h * factor)
         
+        # 限制遥控器缩放的合理尺寸区间
         if 150 <= new_w <= 800:
             self.widget_width = new_w
             self.widget_height = new_h
             self.setFixedSize(new_w, new_h)
             
+            # 更新配置文件宽和高
             self.config_data["width"] = new_w
             self.config_data["height"] = new_h
             
@@ -266,21 +286,30 @@ class FishTVRemote(QtWidgets.QWidget):
             self.edge_visible_width = new_w // 2
             self.edge_visible_height = new_h // 2
             
+            # 计算无损相对基准(280)的最新比例
+            scale_ratio = new_w / 280.0
+            
+            # 基于最初无损配置坐标等比计算最新绝对像素位置，并应用窗口边界限位保护
             for name, btn in self.buttons.items():
-                rx = btn.x_coord / old_w
-                ry = btn.y_coord / old_h
-                
-                btn.x_coord = int(rx * new_w)
-                btn.y_coord = int(ry * new_h)
-                btn.size_val = max(10, int(btn.size_val * factor))
-                
-                btn.setGeometry(btn.x_coord - btn.size_val // 2, btn.y_coord - btn.size_val // 2, btn.size_val, btn.size_val)
-                btn.update_style()
-                
-                if name in self.buttons_info:
-                    self.buttons_info[name]["x"] = btn.x_coord
-                    self.buttons_info[name]["y"] = btn.y_coord
-                    self.buttons_info[name]["size"] = btn.size_val
+                base_info = self.buttons_info.get(name)
+                if base_info:
+                    btn_size = int(base_info["size"] * scale_ratio)
+                    
+                    px = int(base_info["x"] * scale_ratio)
+                    py = int(base_info["y"] * scale_ratio)
+                    
+                    # 边界安全限位，留出 5px 边缘安全区
+                    x_min = btn_size // 2 + 5
+                    x_max = new_w - btn_size // 2 - 5
+                    y_min = btn_size // 2 + 5
+                    y_max = new_h - btn_size // 2 - 5
+                    
+                    btn.x_coord = max(x_min, min(x_max, px))
+                    btn.y_coord = max(y_min, min(y_max, py))
+                    btn.size_val = btn_size
+                    
+                    btn.setGeometry(btn.x_coord - btn.size_val // 2, btn.y_coord - btn.size_val // 2, btn.size_val, btn.size_val)
+                    btn.update_style()
             
             config.save_config(self.config_data)
             self.update()
@@ -291,7 +320,6 @@ class FishTVRemote(QtWidgets.QWidget):
             # 若处于隐藏状态，点击 100% 能够滑出，不进行透明度过滤
             if self.snap_state != "NONE" and self.is_hidden:
                 self.slide_to(self.expanded_pos, target_is_hidden=False)
-                # 重新开启鼠标监视
                 self.hover_timer.start()
                 event.accept()
                 return
@@ -399,30 +427,25 @@ class FishTVRemote(QtWidgets.QWidget):
         if self.debug_mode:
             return
             
-        # 激活滑出
         if self.snap_state != "NONE" and self.expanded_pos is not None:
             self.slide_to(self.expanded_pos, target_is_hidden=False)
             
-        # 启动全局轮询监视，接管鼠标离开判定
         self.hover_timer.start()
 
     def leaveEvent(self, event):
         """鼠标离开"""
         super().leaveEvent(event)
-        # 彻底废弃易受透明度穿透与位移动画影响的 leaveEvent 缩回
-        # 所有的缩回逻辑 100% 托管给 check_hover_state 定时轮询，保证稳定
+        # 一切缩回逻辑均由 hover_timer 绝对轮询托管
         pass
 
     def check_hover_state(self):
-        """核心防抖算法：通过全局物理鼠标位置判断是否应该缩回，彻底消灭抖动"""
+        """核心防抖算法：通过全局物理鼠标位置判断是否应该缩回"""
         if self.debug_mode or self.snap_state == "NONE":
             self.hover_timer.stop()
             return
             
-        # 获取鼠标在屏幕上的全局绝对坐标
         cursor_pos = QtGui.QCursor.pos()
         
-        # 以完全展开态的包围盒作为热区判断基准
         w_rect = self.geometry()
         if self.expanded_pos is not None:
             x = self.expanded_pos.x()
@@ -431,7 +454,6 @@ class FishTVRemote(QtWidgets.QWidget):
             x = w_rect.x()
             y = w_rect.y()
             
-        # 增加 20 像素的额外缓冲区，防止鼠标在边缘微颤或动画滑动时误触发离去
         padding = 20
         expanded_rect = QtCore.QRect(
             x - padding, 
@@ -440,13 +462,12 @@ class FishTVRemote(QtWidgets.QWidget):
             self.height() + padding * 2
         )
         
-        # 只有当鼠标彻底移出安全缓冲区，才执行隐藏
         if not expanded_rect.contains(cursor_pos):
             self.hover_timer.stop()
             self.do_slide_hide()
 
     def do_slide_hide(self):
-        """执行滑入隐藏"""
+        """真正执行向外滑入收纳的动画"""
         if self.debug_mode or self.snap_state == "NONE" or self.snapped_screen_geo is None:
             return
             
@@ -506,9 +527,12 @@ class FishTVRemote(QtWidgets.QWidget):
         self.show()
 
     def on_button_moved(self, name, cx, cy):
+        """实时更新按钮位置数据 (逆向物理坐标转换为无损基准比例坐标)"""
         if name in self.buttons_info:
-            self.buttons_info[name]["x"] = cx
-            self.buttons_info[name]["y"] = cy
+            scale_ratio = self.width() / 280.0
+            # 逆向无损换算，保存至基准信息中，防止拖拽偏离
+            self.buttons_info[name]["x"] = cx / scale_ratio
+            self.buttons_info[name]["y"] = cy / scale_ratio
 
     def on_button_clicked(self, name):
         print(f"Clicked Remote Button: {name}")
