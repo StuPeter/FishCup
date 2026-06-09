@@ -25,7 +25,7 @@ def _simulate_key(vk_code):
 
 def set_wallpaper(image_path):
     """
-    修改 Windows 桌面壁纸
+    修改 Windows 桌面壁纸，强制设置为拉伸样式以填充不同分辨率的屏幕，避免黑边
     image_path: 壁纸图片的绝对路径
     """
     if not os.path.exists(image_path):
@@ -34,6 +34,16 @@ def set_wallpaper(image_path):
     
     # Windows API 必须接收绝对路径
     abs_path = os.path.abspath(image_path)
+    
+    # 通过注册表将壁纸样式设为拉伸 (Stretch: WallpaperStyle="2", TileWallpaper="0")
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop", 0, winreg.KEY_SET_VALUE)
+        winreg.SetValueEx(key, "WallpaperStyle", 0, winreg.REG_SZ, "2")
+        winreg.SetValueEx(key, "TileWallpaper", 0, winreg.REG_SZ, "0")
+        winreg.CloseKey(key)
+    except Exception as e:
+        print(f"Failed to set wallpaper style in registry: {e}")
     
     # SPI_SETDESKWALLPAPER = 20
     # SPIF_UPDATEINIFILE = 0x01

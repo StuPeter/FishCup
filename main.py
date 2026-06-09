@@ -6,6 +6,15 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 import config
 import utils
 
+def get_base_dir():
+    """获取资源基准目录。如果是打包后的 EXE 运行态，返回 EXE 所在文件夹；如果是源码开发态，返回脚本所在文件夹。"""
+    if getattr(sys, 'frozen', False):
+        # PyInstaller 打包后的运行态，sys.executable 是 exe 的绝对路径
+        return os.path.dirname(sys.executable)
+    else:
+        # 开发源码运行态
+        return os.path.dirname(os.path.abspath(__file__))
+
 class DragButton(QtWidgets.QPushButton):
     """
     可拖动的自定义遥控器按钮。
@@ -168,7 +177,7 @@ class FishTVRemote(QtWidgets.QWidget):
         self.setMouseTracking(True)
         
         # 载入遥控器背景贴图 (用于绘制与Alpha点击穿透检测)
-        self.bg_image_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "remote_bg.png")
+        self.bg_image_path = os.path.join(get_base_dir(), "assets", "remote_bg.png")
         if os.path.exists(self.bg_image_path):
             self.raw_image = QtGui.QImage(self.bg_image_path)
             self.bg_pixmap = QtGui.QPixmap.fromImage(self.raw_image)
@@ -219,8 +228,7 @@ class FishTVRemote(QtWidgets.QWidget):
 
     def init_wallpapers(self):
         """扫描 assets/wallpapers 文件夹下的所有图片，进行循环切换"""
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        self.wp_dir = os.path.join(base_dir, "assets", "wallpapers")
+        self.wp_dir = os.path.join(get_base_dir(), "assets", "wallpapers")
         self.wallpaper_list = []
         self.current_wp_index = -1
         
@@ -497,6 +505,8 @@ class FishTVRemote(QtWidgets.QWidget):
         
         is_on_top = bool(self.windowFlags() & QtCore.Qt.WindowStaysOnTopHint)
         ontop_action = menu.addAction("📌 取消置顶" if is_on_top else "📌 窗口置顶")
+        
+        about_action = menu.addAction("ℹ️ 关于 摸鱼TV")
         menu.addSeparator()
         
         exit_action = menu.addAction("❌ 退出遥控器")
@@ -507,8 +517,38 @@ class FishTVRemote(QtWidgets.QWidget):
             self.toggle_debug_mode()
         elif action == ontop_action:
             self.toggle_ontop(is_on_top)
+        elif action == about_action:
+            self.show_about_dialog()
         elif action == exit_action:
             sys.exit(0)
+
+    def show_about_dialog(self):
+        """弹出精美的关于摸鱼TV对话框"""
+        msg_box = QtWidgets.QMessageBox(self)
+        msg_box.setWindowTitle("关于 摸鱼TV")
+        
+        # 加载并缩放窗口的icon以设置为弹窗图标
+        icon_path = os.path.join(get_base_dir(), "icon.ico")
+        if os.path.exists(icon_path):
+            pixmap = QtGui.QPixmap(icon_path)
+            # 缩放到48x48，平滑缩放
+            pixmap = pixmap.scaled(48, 48, QtCore.Qt.KeepAspectRatio, QtCore.Qt.SmoothTransformation)
+            msg_box.setIconPixmap(pixmap)
+        else:
+            msg_box.setIcon(QtWidgets.QMessageBox.Information)
+            
+        about_text = (
+            "<h3>摸鱼TV (MoYu TV)</h3>"
+            "<p><b>版本:</b> v1.0.0</p>"
+            "<p><b>作者邮箱:</b> <a href='mailto:a@foxqu.com'>a@foxqu.com</a></p>"
+            "<p><b>功能简介:</b> 一款极其轻量的桌面拟物老电视遥控器挂件。点击场景键可极速切换带电视边框的精美壁纸；支持全局音量加减、一键静音、一键播放/暂停网页多媒体视频。支持滚轮等比无级缩放与边缘防抖吸附收纳。</p>"
+            "<p style='color: #666666; font-size: 11px;'>Copyright &copy; 2026 a@foxqu.com. All rights reserved.</p>"
+        )
+        msg_box.setText(about_text)
+        
+        # 统一美观的OK按钮
+        ok_button = msg_box.addButton("确定", QtWidgets.QMessageBox.AcceptRole)
+        msg_box.exec_()
 
     def toggle_debug_mode(self):
         self.debug_mode = not self.debug_mode
